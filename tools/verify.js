@@ -751,6 +751,10 @@ console.log('\n[14] 디자인 일관성');
   const th = A.talk();
   if (!th.includes('micgo') || !th.includes('spkOpen(0)')) fail.push('대화 화면에 말하기 연습 버튼이 없음');
   if ((th.match(/aria-label="말하기 연습"/g) || []).length < 2) fail.push('내 말풍선에 말하기 연습 버튼이 없음');
+  // 홈 버튼: 풀이 중이어도 묻지 않고 홈으로 가며 진행은 저장된다
+  A.setPick('track', 'mid'); A.setPick('cat', 'mix'); A.start(); A.goHome();
+  if (A.getS().screen !== 'home' || !A.readSession()) fail.push('풀이 중 홈 버튼이 홈으로 가지 않거나 진행이 저장되지 않음');
+  A.clearSession();
   // 앱 설치 시트: 홈 화면 추가 안내와 APK 내려받기 링크가 같이 있어야 한다
   A.setPick('track', 'work'); A.UI.installSheet = true;
   const ih = A.home();

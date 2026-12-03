@@ -1,6 +1,6 @@
 // 오프라인 지원. 앱 전체가 파일 몇 개뿐이라 설치 시점에 통째로 캐시한다.
 // 앱을 수정하면 CACHE 이름의 숫자를 반드시 올려야 새 버전이 반영된다.
-const CACHE = 'bvq-v46';
+const CACHE = 'bvq-v47';
 const ASSETS = [
   './',
   './index.html',
@@ -21,11 +21,13 @@ const ASSETS = [
 ];
 
 self.addEventListener('install', e => {
+  // addAll 은 하나라도 실패하면 전부 취소돼 오프라인 캐시가 통째로 빠진다. 데이터가 11MB라 한 파일씩 따로 담는다.
   e.waitUntil(
     caches.open(CACHE)
-      .then(c => c.addAll(ASSETS))
+      // cache:'reload' — 브라우저의 HTTP 캐시(GitHub Pages는 10분)에 남은 옛 파일이 새 버전 캐시에 담기지 않게 한다
+      .then(c => Promise.all(ASSETS.map(u => c.add(new Request(u, {cache:'reload'})).catch(() => {}))))
       .then(() => self.skipWaiting())
-      .catch(() => self.skipWaiting())   // 자산 하나가 실패해도 설치는 진행
+      .catch(() => self.skipWaiting())
   );
 });
 
@@ -51,7 +53,11 @@ self.addEventListener('fetch', e => {
         }).catch(() => {});
         return hit;
       }
-      return fetch(e.request).catch(() => e.request.mode === 'navigate'   // 화면 이동일 때만 앱 본체로 대체(스크립트 요청에 HTML을 주면 오류가 난다)
+      // 미리 못 담은 같은 출처 파일은 처음 받을 때 캐시에 담아 두어, 다음부터 오프라인에서도 열리게 한다
+      return fetch(e.request).then(res => {
+        if(res && res.ok && res.type === 'basic') { const copy = res.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); }
+        return res;
+      }).catch(() => e.request.mode === 'navigate'   // 화면 이동일 때만 앱 본체로 대체(스크립트 요청에 HTML을 주면 오류가 난다)
         ? caches.open(CACHE).then(c => c.match('./index.html'))
         : Response.error());
     })
