@@ -606,7 +606,7 @@ function loadTrack(id){
   return LOADING[id] = new Promise((ok, no) => {
     const el = document.createElement('script');
     el.src = 'data/' + id + '.js';
-    el.onload = () => ok();
+    el.onload = () => { delete LOADING[id]; if(LOADED.has(id)) ok(); else { el.remove(); no(new Error('load ' + id)); } };
     el.onerror = () => { delete LOADING[id]; el.remove(); no(new Error('load ' + id)); };
     document.head.appendChild(el);
   });
@@ -1101,6 +1101,9 @@ function confettiHtml(){
 let S = {screen:'home'};
 let LIB = {tab:'weak', level:0, q:''};
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+// onclick="fn('...')" 안에 넣을 값: 백슬래시·작은따옴표·줄바꿈은 JS 문자열로, 큰따옴표·& 등은 HTML 속성으로 이스케이프한다
+const escJs = s => String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\r/g, '\\r').replace(/\n/g, '\\n')
+  .replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const app = document.getElementById('app');
 
 function start(){
@@ -1791,8 +1794,10 @@ function applyBackup(text){
   setTimeout(() => { try{ location.reload(); }catch(e){} }, 700);
   return true;
 }
+const backupName = () => { const d = new Date(), p = n => String(n).padStart(2, '0');
+  return 'english-backup-' + d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + '.json'; };
 function exportBackup(){
-  const text = backupText(), name = 'english-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+  const text = backupText(), name = backupName();
   try{
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([text], {type:'application/json'}));
@@ -1802,7 +1807,7 @@ function exportBackup(){
   }catch(e){ copyBackup(); }
 }
 function shareBackup(){
-  const text = backupText(), name = 'english-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+  const text = backupText(), name = backupName();
   const fail = e => { if(!e || e.name !== 'AbortError') toast('공유하지 못했어요. 파일로 저장해 주세요.', 3000); };
   try{
     const f = new File([text], name, {type:'application/json'});
@@ -1997,7 +2002,7 @@ function study(){
     ${emojiOf(w)}<div class="term">${esc(w.term)}</div>
     ${ipaOf(w) ? `<div style="margin-top:10px">${ipaOf(w)} ${koOf(w)}</div>` : ''}
     <div style="font-size:22px;font-weight:800;margin-top:14px">${esc(w.meaningKo)}</div>
-    <div class="meta" style="margin-top:4px">${w.pos}</div>
+    <div class="meta" style="margin-top:4px">${esc(w.pos)}</div>
     <div style="font-size:17px;font-weight:700;margin-top:20px;line-height:1.6">${esc(w.example)}</div>
     <div style="font-size:15px;color:var(--muted);margin-top:6px;line-height:1.6">${esc(w.exampleKo)}</div>
     <div style="margin-top:14px">
@@ -2024,7 +2029,7 @@ function quiz(){
       else if(o.id === fb.chosen){ cls = 'wrong'; mark = '✕'; }
       else cls = 'dim';
     }
-    const safe = o.id.replace(/'/g, "\\'");
+    const safe = escJs(o.id);
     return `<button class="opt ${cls}" onclick="answer('${safe}')">
       <span class="optl"><b class="num">${oi + 1}</b><span>${esc(o.label)}</span></span><span class="mark" style="color:${cls==='correct'?'var(--ok)':'var(--no)'}">${mark}</span></button>`;
   }).join('');
@@ -2035,7 +2040,7 @@ function quiz(){
     : q.mode === 'MEANING'
       ? `${emojiOf(w)}<div class="term">${esc(w.term)}</div>${ipaOf(w) ? `<div style="margin-top:10px">${ipaOf(w)}</div>` : ''}`
       : q.mode === 'RECALL'
-        ? `${emojiOf(w)}<div class="prompt">${esc(w.meaningKo)}</div><div class="meta" style="margin-top:6px">${w.pos}</div>`
+        ? `${emojiOf(w)}<div class="prompt">${esc(w.meaningKo)}</div><div class="meta" style="margin-top:6px">${esc(w.pos)}</div>`
         : `<div class="prompt">${esc(q.prompt)}</div>${(reveal && ipaOf(w)) ? `<div style="margin-top:10px">${ipaOf(w)}</div>` : ''}`;
 
   const speakRow = !canSpeak ? '' : isG
