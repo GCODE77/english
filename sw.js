@@ -1,6 +1,6 @@
 // 오프라인 지원. 앱 전체가 파일 몇 개뿐이라 설치 시점에 통째로 캐시한다.
 // 앱을 수정하면 CACHE 이름의 숫자를 반드시 올려야 새 버전이 반영된다.
-const CACHE = 'bvq-v48';
+const CACHE = 'bvq-v49';
 const ASSETS = [
   './',
   './index.html',
@@ -26,9 +26,14 @@ self.addEventListener('install', e => {
     caches.open(CACHE)
       // cache:'reload' — 브라우저의 HTTP 캐시(GitHub Pages는 10분)에 남은 옛 파일이 새 버전 캐시에 담기지 않게 한다
       .then(c => Promise.all(ASSETS.map(u => c.add(new Request(u, {cache:'reload'})).catch(() => {}))))
-      .then(() => self.skipWaiting())
-      .catch(() => self.skipWaiting())
+      .catch(() => {})
   );
+});
+
+// 새 버전은 바로 교체하지 않고 대기한다. 페이지 하단 배너에서 '업데이트'를 눌러야
+// SKIP_WAITING 메시지를 받아 교체되고, 페이지는 controllerchange에서 새로고침된다.
+self.addEventListener('message', e => {
+  if(e.data && e.data.type === 'SKIP_WAITING') self.skipWaiting();
 });
 
 self.addEventListener('activate', e => {

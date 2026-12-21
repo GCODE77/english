@@ -136,6 +136,19 @@
     line-height:1.5; opacity:0; transform:translateY(12px); pointer-events:none;
     transition:.22s; z-index:99; box-shadow:0 6px 24px rgba(0,0,0,.25)}
   #toast.show{opacity:1; transform:translateY(0)}
+  #updbar{position:fixed; left:10px; right:10px; bottom:calc(10px + env(safe-area-inset-bottom));
+    margin:0 auto; max-width:500px; background:var(--toastbg); color:#fff; border-radius:14px;
+    padding:10px 8px 10px 16px; display:flex; align-items:center; gap:6px; z-index:98;
+    box-shadow:0 6px 24px rgba(0,0,0,.28); opacity:0; transform:translateY(16px);
+    pointer-events:none; transition:.22s}
+  #updbar.show{opacity:1; transform:translateY(0); pointer-events:auto}
+  #updbar .updmsg{flex:1; min-width:0; font-size:14px; font-weight:800; line-height:1.35}
+  #updbar .updmsg small{display:block; font-size:12px; font-weight:600; opacity:.75}
+  #updbar .updgo{background:#4F46E5; color:#fff; border:0; border-radius:10px; min-height:40px;
+    padding:8px 14px; font-size:14px; font-weight:800; cursor:pointer; white-space:nowrap}
+  #updbar .updx{background:transparent; color:#fff; border:0; width:36px; height:40px;
+    font-size:15px; opacity:.8; cursor:pointer; flex:none}
+  #app.upd-on{padding-bottom:96px}
   .top{display:flex; align-items:center; justify-content:space-between; gap:10px; margin:6px 0 2px}
   .top h1{margin:0}
   .pill{display:inline-flex; align-items:center; gap:8px; min-height:48px; padding:0 16px; border-radius:24px;
@@ -2690,17 +2703,60 @@ function setLibLevel(l){
 /* ---------- 홈 화면 설치 / 오프라인 ---------- */
 let deferredPrompt = null;
 
+// 새 버전 배너: 새 서비스워커가 '대기' 상태가 되면 하단 배너를 띄우고,
+// 사용자가 업데이트를 눌렀을 때만 교체하고 새로고침한다(학습 중 갑자기 바뀌지 않게).
+let updWaiting = null, updReloading = false;
+function showUpdBar(worker){
+  updWaiting = worker;
+  let bar = document.getElementById('updbar');
+  if(!bar){
+    bar = document.createElement('div');
+    bar.id = 'updbar'; bar.setAttribute('role', 'status');
+    bar.innerHTML = '<div class="updmsg">새 버전이 있어요<small>눌러서 바로 업데이트하세요</small></div>'
+      + '<button type="button" class="updgo">업데이트</button>'
+      + '<button type="button" class="updx" aria-label="닫기">✕</button>';
+    document.body.appendChild(bar);
+    bar.querySelector('.updgo').addEventListener('click', () => {
+      bar.querySelector('.updgo').textContent = '업데이트 중…';
+      if(updWaiting) updWaiting.postMessage({type:'SKIP_WAITING'});
+      else location.reload();
+      setTimeout(() => { if(!updReloading) location.reload(); }, 3000);
+    });
+    bar.querySelector('.updx').addEventListener('click', () => {
+      bar.classList.remove('show');
+      const app = document.getElementById('app'); if(app) app.classList.remove('upd-on');
+    });
+  }
+  requestAnimationFrame(() => bar.classList.add('show'));
+  const app = document.getElementById('app'); if(app) app.classList.add('upd-on');
+}
+
 if(typeof navigator !== 'undefined' && 'serviceWorker' in navigator
    && typeof location !== 'undefined' && location.protocol.indexOf('http') === 0){
-  // 새 버전 서비스워커가 넘겨받으면(첫 설치 제외) 홈에서는 바로 새로고침하고, 풀이 중이면 안내만 한다(진행은 자동 저장됨)
   const hadCtl = !!navigator.serviceWorker.controller;
+  // 업데이트 버튼으로 새 서비스워커가 넘겨받으면 한 번만 새로고침해 새 버전을 연다(첫 설치 제외)
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if(!hadCtl) return;
-    if(S && S.screen === 'home') location.reload();
-    else toast('새 버전이 준비됐어요. 앱을 닫았다 다시 열면 적용돼요.', 4000);
+    if(!hadCtl || updReloading) return;
+    updReloading = true;
+    location.reload();
   });
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch(e => console.log('SW 등록 실패', e));
+    // updateViaCache:'none' — sw.js를 HTTP 캐시에서 읽지 않아 새 버전을 바로 알아챈다
+    navigator.serviceWorker.register('./sw.js', {updateViaCache:'none'}).then(reg => {
+      if(reg.waiting && navigator.serviceWorker.controller) showUpdBar(reg.waiting);
+      reg.addEventListener('updatefound', () => {
+        const w = reg.installing; if(!w) return;
+        w.addEventListener('statechange', () => {
+          if(w.state === 'installed' && navigator.serviceWorker.controller) showUpdBar(w);
+        });
+      });
+      // 오래 열어 둔 앱도 새 버전을 알아채게: 다시 보일 때와 30분마다 확인
+      const check = () => reg.update().catch(() => {});
+      document.addEventListener('visibilitychange', () => {
+        if(document.visibilityState === 'visible') check();
+      });
+      setInterval(check, 30 * 60 * 1000);
+    }).catch(e => console.log('SW 등록 실패', e));
   });
 }
 
